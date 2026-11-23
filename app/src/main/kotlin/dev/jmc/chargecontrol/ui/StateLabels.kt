@@ -14,10 +14,6 @@ fun ChargeState.chargingLabel(): Int = when {
     else -> R.string.state_not_charging
 }
 
-/** Why the configured limit does not apply, or null when it does (or is switched off on purpose). */
+/** Why the setting is not in effect, or null when it is. */
 @StringRes
-fun ChargeState.moduleProblem(): Int? = when {
-    !moduleActive -> R.string.problem_module_disabled
-    status == null || !status.running -> R.string.problem_module_stopped
-    else -> null
-}
+fun ChargeState.problem(): Int? = if (applied) null else R.string.problem_not_applied

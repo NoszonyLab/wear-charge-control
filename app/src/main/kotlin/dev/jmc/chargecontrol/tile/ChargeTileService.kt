@@ -39,7 +39,7 @@ import dev.jmc.chargecontrol.ui.chargingLabel
  * load actions, so the tile itself writes the config (through `su`) and renders the result.
  */
 class ChargeTileService : Material3TileService() {
-    private val backend = ChargeControl.backend
+    private val backend by lazy { ChargeControl.backend(this) }
 
     override suspend fun MaterialScope.tileResponse(requestParams: RequestBuilders.TileRequest): TileBuilders.Tile {
         val clicked = requestParams.currentState.lastClickableId

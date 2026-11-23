@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 /** Quick-settings toggle for the cap: active = limit on. */
 class ChargeQsTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val backend = ChargeControl.backend
+    private val backend by lazy { ChargeControl.backend(this) }
 
     override fun onStartListening() {
         scope.launch { render() }

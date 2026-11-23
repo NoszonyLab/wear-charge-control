@@ -64,7 +64,7 @@ private fun ScalingLazyListScope.readyItems(
 ) {
     val state = ui.state
     item { BatteryLine(state) }
-    state.moduleProblem()?.let { problem ->
+    state.problem()?.let { problem ->
         item { CenteredText(stringResource(problem), color = MaterialTheme.colorScheme.error) }
     }
     item {

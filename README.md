@@ -1,30 +1,33 @@
 # gw4-charge-control
 
-Wear OS app for the Galaxy Watch 4 (SM-R870, rooted with Magisk) that controls the charge cap of
-the `charge-limit` Magisk module (gw4-magisk-modules repository).
+Wear OS app for the Galaxy Watch 4 (SM-R870, rooted with Magisk) that sets the charge limit of the
+watch kernel built in gw4-oneui6-downgrade (patch `0008`).
 
 ## What it controls
 
-The module stops charging at `LIMIT` percent by switching the battery driver's slate mode. The app
-writes its config file `/data/adb/charge-limit/config` as root and reads the live state:
+The kernel stops charging at `batt_full_capacity` percent and resumes at that value minus
+`batt_full_capacity_hyst`, both in `/sys/class/power_supply/battery/` and writable only by root.
+While the limit holds, `status` reads `Not charging` and `batt_misc_event` has bit `0x01000000`
+set. The kernel does not keep either value across a reboot (it starts at `100`, no limit).
 
-- `ENABLED`: the cap on or off (off = the watch charges to 100 %).
-- `LIMIT`: 80, 85, 90 or 95 %. Any other value found in the file is shown as the nearest of these
-  four; the app writes only these four.
-- `RESUME` is left to the module (`LIMIT`−5). An explicit `RESUME` is kept while it stays below the
-  new limit, and other lines in the file are kept as they are.
+So the app owns the setting:
 
-The file is written to a temporary file in the same directory and renamed over the old one, so the
-module (which reacts to inotify events) never reads half a file. The state shown comes from
-`/dev/charge-limit/status`, the battery's sysfs nodes and the Magisk module flags (`disable`,
-`remove`), all read in one `su` call.
+- The cap on or off, and the limit: 80, 85, 90 or 95 %. Off writes `100`.
+- The hysteresis is always `5`, so charging resumes at the limit minus 5.
+- The setting is stored in the app's device-protected storage. A boot receiver writes it to the
+  kernel at `LOCKED_BOOT_COMPLETED` and again at `BOOT_COMPLETED`, and the app writes it again when
+  it finds the kernel without it.
+
+A change writes both nodes and reads them back in the same `su` call; the setting is stored only
+when the kernel took it. The state shown (capacity, status, the `batt_misc_event` bit, charger
+online) comes from sysfs in one `su` call.
 
 Surfaces:
 
 - **App**: battery level and state (charging, paused by the cap, full, on charger), the cap switch
   and four buttons for the limit. It refreshes on every battery broadcast, without polling.
 - **Wear OS Tile** "Charge limit": the same four limits and the cap switch on the edge button. Tile
-  clicks are load actions, so the tile changes the config itself without opening the app. The tile
+  clicks are load actions, so the tile changes the setting itself without opening the app. The tile
   host on One UI 6 Watch repeats the last clicked id in later refreshes, so every rendering stamps
   its ids with a fresh nonce and an id is acted on only once.
 - **Quick-settings tile** (`android.service.quicksettings.TileService`): implemented, but One UI 6
@@ -36,11 +39,9 @@ Surfaces:
 
 Root comes from plain `su` (one process per read or write, no library). Without root the app says
 so; the current Magisk build has no grant prompt, so allow `dev.jmc.chargecontrol` in Magisk's
-superuser list by hand. If the module is missing, disabled in Magisk or not running, the app says
-that too.
+superuser list by hand. On a kernel without `batt_full_capacity` the app says so.
 
-The backend sits behind `ChargeLimitBackend`; `MagiskModuleBackend` is the only implementation. A
-kernel backend (sysfs `batt_full_capacity`) can be added as a second one.
+The backend sits behind `ChargeLimitBackend`; `KernelSysfsBackend` is the only implementation.
 
 ## Build
 

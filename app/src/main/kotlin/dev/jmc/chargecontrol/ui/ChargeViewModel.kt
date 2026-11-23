@@ -8,7 +8,6 @@ import dev.jmc.chargecontrol.backend.BackendResult
 import dev.jmc.chargecontrol.backend.ChargeConfig
 import dev.jmc.chargecontrol.backend.ChargeState
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +22,7 @@ sealed interface UiState {
 }
 
 class ChargeViewModel(app: Application) : AndroidViewModel(app) {
-    private val backend = ChargeControl.backend
+    private val backend = ChargeControl.backend(app)
     private val _ui = MutableStateFlow<UiState>(UiState.Loading)
     val ui: StateFlow<UiState> = _ui.asStateFlow()
     private var refreshJob: Job? = null
@@ -40,15 +39,14 @@ class ChargeViewModel(app: Application) : AndroidViewModel(app) {
     private fun change(transform: (ChargeConfig) -> ChargeConfig) {
         val current = _ui.value as? UiState.Ready ?: return
         if (current.busy) return
-        // Show the new choice at once; the read after the write confirms it.
+        // Show the new choice at once; the state read after the write confirms it.
         _ui.value = current.copy(state = current.state.copy(config = transform(current.state.config)), busy = true)
         viewModelScope.launch {
             when (val result = backend.update(transform)) {
                 is BackendResult.Ok -> {
                     ChargeControl.refreshSurfaces(getApplication())
-                    // The module re-evaluates on the inotify event; give it a moment before reading its status.
-                    delay(STATUS_SETTLE_MS)
-                    load()
+                    // The driver's charging state follows in its next monitor run; the battery broadcast then refreshes.
+                    _ui.value = UiState.Ready(result.value)
                 }
                 else -> _ui.value = result.toUi()
             }
@@ -56,7 +54,10 @@ class ChargeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun load() {
-        _ui.value = when (val result = backend.read()) {
+        var result = backend.read()
+        // The kernel forgets the limit at every reboot; if the boot receiver did not get to it, do it now.
+        if (result is BackendResult.Ok && !result.value.applied) result = backend.apply()
+        _ui.value = when (result) {
             is BackendResult.Ok -> UiState.Ready(result.value)
             else -> result.toUi()
         }
@@ -67,9 +68,5 @@ class ChargeViewModel(app: Application) : AndroidViewModel(app) {
         BackendResult.NoRoot -> UiState.NoRoot
         BackendResult.NotInstalled -> UiState.NotInstalled
         is BackendResult.Failed -> UiState.Error(message)
-    }
-
-    private companion object {
-        const val STATUS_SETTLE_MS = 400L
     }
 }
