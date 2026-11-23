@@ -11,12 +11,14 @@ android {
         }
     }
 
+    buildToolsVersion = "37.0.0"
+
     defaultConfig {
         applicationId = "dev.jmc.chargecontrol"
         minSdk = 30
         targetSdk = 34
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
     }
 
     buildFeatures {
@@ -28,13 +30,28 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
+    // Release signing: set RELEASE_KEYSTORE (path), RELEASE_KEYSTORE_PASSWORD (also the key password)
+    // and RELEASE_KEY_ALIAS. Without them the release build is signed with the debug key.
+    val releaseKeystore = System.getenv("RELEASE_KEYSTORE")?.takeIf { it.isNotEmpty() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                    ?: error("RELEASE_KEYSTORE_PASSWORD is required with RELEASE_KEYSTORE")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                    ?: error("RELEASE_KEY_ALIAS is required with RELEASE_KEYSTORE")
+                keyPassword = storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // No release keystore in this repo; the debug key keeps `assembleRelease` installable.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }
