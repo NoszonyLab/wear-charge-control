@@ -1,64 +1,116 @@
 # gw4-charge-control
 
-Wear OS app for the Galaxy Watch 4 (SM-R870, rooted with Magisk) that sets the charge limit of the
-watch kernel built in gw4-oneui6-downgrade (patch `0008`).
+A Wear OS app and Tile that cap the battery charge of a Galaxy Watch 4 (SM-R870) at 80, 85, 90 or
+95 %, so the watch can sit on its charger without being held at 100 %.
 
-## What it controls
+It drives the charge limit of the custom kernel from
+[gw4-oneui6-downgrade](https://github.com/jmcjm/gw4-oneui6-downgrade) (kernel patch `0008`). The
+stock Samsung kernel has no such limit, and the app does nothing without that kernel.
 
-The kernel stops charging at `batt_full_capacity` percent and resumes at that value minus
-`batt_full_capacity_hyst`, both in `/sys/class/power_supply/battery/` and writable only by root.
-While the limit holds, `status` reads `Not charging` and `batt_misc_event` has bit `0x01000000`
-set. The kernel does not keep either value across a reboot (it starts at `100`, no limit).
+| App | Limit off | Tile |
+|---|---|---|
+| ![App holding the charge at 80 %](docs/app.png) | ![App with the limit off](docs/app-off.png) | ![Tile](docs/tile.png) |
 
-So the app owns the setting:
+## Requirements
 
-- The cap on or off, and the limit: 80, 85, 90 or 95 %. Off writes `100`.
-- The hysteresis is always `5`, so charging resumes at the limit minus 5.
-- The setting is stored in the app's device-protected storage. A boot receiver writes it to the
-  kernel at `LOCKED_BOOT_COMPLETED` and again at `BOOT_COMPLETED`, and the app writes it again when
-  it finds the kernel without it.
+- A Galaxy Watch 4 (SM-R870) running the kernel from gw4-oneui6-downgrade with patch `0008`. It
+  adds `batt_full_capacity` and `batt_full_capacity_hyst` to `/sys/class/power_supply/battery/`.
+- Root through Magisk. The nodes are writable only by root, and the app writes them with `su`.
+  Magisk 31.1 for Wear OS shows no grant prompt, so allow the app ahead of time: switch it on in
+  Magisk's **Superuser** tab, or as root:
 
-A change writes both nodes and reads them back in the same `su` call; the setting is stored only
-when the kernel took it. The state shown (capacity, status, the `batt_misc_event` bit, charger
-online) comes from sysfs in one `su` call.
+  ```sh
+  uid=$(pm list packages -U dev.jmc.chargecontrol | sed 's/.*uid://')
+  magisk --sqlite "REPLACE INTO policies (uid,policy,until,logging,notification) VALUES($uid,2,0,1,1)"
+  ```
 
-Surfaces:
+Without root, or on a kernel without the limit, the app says so instead of showing the controls.
 
-- **App**: battery level and state (charging, paused by the cap, full, on charger), the cap switch
-  and four buttons for the limit. It refreshes on every battery broadcast, without polling.
-- **Wear OS Tile** "Charge limit": the same four limits and the cap switch on the edge button. Tile
-  clicks are load actions, so the tile changes the setting itself without opening the app. The tile
-  host on One UI 6 Watch repeats the last clicked id in later refreshes, so every rendering stamps
-  its ids with a fresh nonce and an id is acted on only once.
-- **Quick-settings tile** (`android.service.quicksettings.TileService`): implemented, but One UI 6
-  Watch does not show third-party quick-settings tiles. Its quick panel is a fixed list of Samsung's
-  own items (`quick_setting.xml` in the system UI's preferences), its edit mode offers only
-  Samsung's own items, `cmd statusbar check-support` prints `false`, and `cmd statusbar add-tile`
-  is accepted but never binds the service. The service stays in the app in case a later firmware
-  shows such tiles.
+## What it does
 
-Root comes from plain `su` (one process per read or write, no library). Without root the app says
-so; the current Magisk build has no grant prompt, so allow `dev.jmc.chargecontrol` in Magisk's
-superuser list by hand. On a kernel without `batt_full_capacity` the app says so.
+The kernel stops charging when the battery reaches `batt_full_capacity` percent. It resumes when
+the level has fallen by `batt_full_capacity_hyst`. While the limit holds, `status` reads
+`Not charging` and `batt_misc_event` has bit `0x01000000` set. The kernel does not keep either
+value across a reboot: it starts with `100`, which means no limit.
 
-The backend sits behind `ChargeLimitBackend`; `KernelSysfsBackend` is the only implementation.
+The app keeps the setting itself:
 
-## Build
+- **The setting:** the limit is on or off, at 80, 85, 90 or 95 %. Off writes `100`. The hysteresis
+  is always `5`, so charging resumes at the limit minus 5.
+- **Writing it:** a change writes both nodes and reads them back in the same `su` call. The app
+  stores the setting only once the kernel has taken it.
+- **After a reboot:** the setting is kept in the app's device-protected storage, which can be read
+  before the watch is unlocked. A boot receiver writes it to the kernel at `LOCKED_BOOT_COMPLETED`,
+  and again at `BOOT_COMPLETED` in case the first attempt came too early for `su`. If the app ever
+  finds the kernel without the setting, it writes it again.
 
-JDK 21 and the Android SDK (`ANDROID_HOME`) with platform 37.1.
+The battery state on screen (level, charging or paused by the limit, charger connected) is read
+from the same sysfs nodes. The app refreshes on every battery broadcast; it does not poll.
 
-```sh
-JAVA_HOME=/path/to/jdk-21 ./gradlew :app:testDebugUnitTest :app:assembleRelease
-```
+### The Tile
 
-The release APK is signed with the debug key (there is no release keystore) and lands in
-`app/build/outputs/apk/release/`.
+The **Charge limit** Tile shows the four limits as buttons and turns the limit on or off from its
+edge button. It handles taps itself, without opening the app. Add it from the watch's tile list.
+
+On One UI 6 Watch the tile host sends the last tapped button again in later refreshes, which would
+turn the limit on and off by itself. Each rendering of the Tile therefore gives its buttons fresh
+ids, and the app acts on each id only once.
+
+### Why there is no quick-settings toggle
+
+The app includes an Android quick-settings tile (`TileService`), but One UI Watch never shows it.
+Samsung's quick panel is a fixed list of Samsung's own controls:
+
+- Its edit mode offers only Samsung's items.
+- `cmd statusbar check-support` prints `false`.
+- `cmd statusbar add-tile` is accepted, but the service is never bound.
+
+The Wear OS Tile is the quick toggle on this watch.
 
 ## Install
 
+Download the APK from the [latest release](../../releases/latest) and install it with adb:
+
 ```sh
-adb install -r app/build/outputs/apk/release/app-release.apk
+adb install gw4-charge-control-v1.0.0.apk
 ```
 
-Then allow the app in Magisk (Superuser), open it once, and add the "Charge limit" tile from the
-tile list.
+Grant root as described above, open **Charge limit** once, and pick a limit.
+
+Release APKs are signed with this project's release key. If you installed a locally built
+(debug-signed) copy, uninstall it first (`adb uninstall dev.jmc.chargecontrol`); Android refuses to
+update an app signed with a different key. Uninstalling also removes the app's stored setting and
+its Magisk root grant, so grant root and pick the limit again afterwards.
+
+## Build
+
+You need JDK 21 and the Android SDK (`ANDROID_HOME`) with platform 37.1 and build-tools 37.0.0.
+
+```sh
+./gradlew :app:testDebugUnitTest :app:assembleRelease
+```
+
+The APK lands in `app/build/outputs/apk/release/`, signed with the debug key. To sign it with a
+release key, set `RELEASE_KEYSTORE` (path), `RELEASE_KEYSTORE_PASSWORD` (also the key password) and
+`RELEASE_KEY_ALIAS`.
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a `v*` tag is pushed,
+with the release key from repository secrets.
+
+## Code layout
+
+| Path | What |
+|---|---|
+| `backend/KernelSysfsBackend.kt` | reads and writes the kernel nodes through `su` |
+| `backend/PrefsConfigStore.kt` | the stored setting (device-protected storage) |
+| `BootReceiver.kt` | writes the setting to the kernel again at boot |
+| `ui/` | the app screen (Compose for Wear OS, Material 3) |
+| `tile/` | the Wear OS Tile |
+| `qs/` | the quick-settings tile (not shown by One UI Watch) |
+
+All paths are under `app/src/main/kotlin/dev/jmc/chargecontrol/`. The charge limit sits behind the
+`ChargeLimitBackend` interface, so another mechanism can be added next to the kernel one.
+
+## License
+
+GPL-3.0-or-later, see [`LICENSE.md`](LICENSE.md). Third-party components are listed there.
