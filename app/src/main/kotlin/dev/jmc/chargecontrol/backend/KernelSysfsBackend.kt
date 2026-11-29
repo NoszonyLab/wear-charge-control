@@ -1,7 +1,7 @@
 package dev.jmc.chargecontrol.backend
 
 /**
- * Drives the charge limit of the watch kernel (patch 0008 of gw4-oneui6-downgrade):
+ * Drives the charge limit of the kernel battery driver:
  * `batt_full_capacity` (50..99 = stop charging there, 0 or 100 = no limit) and
  * `batt_full_capacity_hyst` (1..20: resume at limit minus this). Both are root-only and reset to
  * 100 and 2 at every boot, so the setting lives in a [ConfigStore] and is written again at boot.
