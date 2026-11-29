@@ -1,10 +1,10 @@
-# gw4-charge-control
+# wear-charge-control
 
 A Wear OS app and Tile that cap the battery charge of a Galaxy Watch 4 (SM-R870) at 80, 85, 90 or
 95 %, so the watch can sit on its charger without being held at 100 %.
 
 It drives the charge limit of the custom kernel from
-[gw4-oneui6-downgrade](https://github.com/jmcjm/gw4-oneui6-downgrade) (kernel patch `0008`). The
+[gw4-oneui6-downgrade](https://github.com/NoszonyLab/gw4-oneui6-downgrade) (kernel patch `0008`). The
 stock Samsung kernel has no such limit, and the app does nothing without that kernel.
 
 | App | Limit off | Tile |
