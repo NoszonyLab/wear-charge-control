@@ -26,5 +26,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "gw4-charge-control"
+rootProject.name = "wear-charge-control"
 include(":app")

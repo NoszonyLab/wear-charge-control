@@ -72,7 +72,7 @@ The Wear OS Tile is the quick toggle on this watch.
 Download the APK from the [latest release](../../releases/latest) and install it with adb:
 
 ```sh
-adb install gw4-charge-control-v1.0.0.apk
+adb install wear-charge-control-v1.0.0.apk
 ```
 
 Grant root as described above, open **Charge limit** once, and pick a limit.
